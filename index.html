@@ -1,0 +1,664 @@
+<!--
+================================================================================
+  App:          LaGuardia Peer Advisor Caseload App
+  Version:      1.1
+  Released:     October 5, 2026
+  Developed by: Josh Goldblatt using Claude
+================================================================================
+  CHANGELOG (most recent first)
+--------------------------------------------------------------------------------
+  v1.1  2026-10-05
+    - Peer Advisor, Peer ID, and Peer Academic Department are now optional in
+      the Student File. v1.0 rejected a file that lacked them, which blocked
+      the first-run case where no student has a peer yet. When absent, every
+      student is treated as unassigned and the three columns are appended to
+      the export so new assignments still have somewhere to land.
+    - Upload status now notes which optional columns were absent.
+  v1.0  2026-10-05
+    - Initial release
+    - Uploads a Student File and a Peer Advisor File (CSV), validates the
+      required columns, and reports row counts on a successful load.
+    - Dashboard shows existing peer caseloads from the Student File, grouped by
+      parent department, with Existing / New / Total columns per peer and a
+      Scope column showing whether the peer covers a whole department (e.g.
+      HUM) or one sub-department (e.g. SOCSCI-PSY).
+    - Matching rule: a student's eligible pool is every peer whose department
+      equals the student's sub-department (Student Academic Department_sub)
+      plus every peer whose department equals the student's parent department
+      (Student Academic Department). If that pool is empty, the student falls
+      back to every peer in the department regardless of sub-department.
+      Parent/sub is derived from the value itself: anything before the first
+      hyphen is the parent, so no lookup table is needed.
+    - Balancing: each student is assigned to the eligible peer with the lowest
+      current total (existing + new). Students with the fewest eligible peers
+      are placed first so narrow pools are not crowded out. A maximum per peer
+      can be set; peers at the maximum are skipped.
+    - Parameters narrow which unassigned students are placed: Predicted Support
+      Level (checkboxes), Earned Credits range, Cumulative GPA range, and
+      maximum total assignees per peer.
+    - Unassigned students table shows counts by department and sub-department
+      with the reason (excluded by parameters, no peer available, peers at
+      maximum).
+    - Copy to CSV exports every student row in the original column order with
+      Peer Advisor / Peer ID / Peer Academic Department filled in for new
+      assignments and a Status column (Pre-existing / New / Unassigned).
+================================================================================
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LaGuardia Peer Advisor Caseload App 1.1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#22253a; --ink-soft:#565b76; --ink-faint:#8b8fa6;
+  --paper:#f7f4ee; --card:#ffffff; --line:#e4dfd4;
+  --accent:#b5482e; --accent-dark:#9c3c25; --accent-soft:#f3ddd6;
+  --teal:#2e6e72; --teal-soft:#d9e8e8;
+  --gold:#c8922c; --gold-deep:#8a6516; --gold-soft:#f4ecd9;
+  --green:#3f7d57; --green-soft:#dcecdf;
+  --radius:12px;
+  --shadow:0 1px 2px rgba(34,37,58,.06), 0 6px 18px -8px rgba(34,37,58,.12);
+  --font-display:'Fraunces', Georgia, serif;
+  --font-body:'Source Sans 3', 'Segoe UI', sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-body);background:var(--paper);color:var(--ink);font-size:15.5px;line-height:1.55;
+  background-image:radial-gradient(circle at 12% -10%, rgba(181,72,46,.05), transparent 40%),
+                   radial-gradient(circle at 95% 0%, rgba(46,110,114,.05), transparent 35%)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 28px 80px}
+h1{font-family:var(--font-display);font-weight:700;font-size:clamp(28px,4vw,42px);line-height:1.05;letter-spacing:-.5px}
+h1 .accent{color:var(--accent)}
+h2{font-family:var(--font-display);font-weight:600;font-size:24px;line-height:1.1;letter-spacing:-.2px}
+h3{font-family:var(--font-display);font-weight:600;font-size:18px;line-height:1.15}
+.muted{color:var(--ink-faint)}
+header{padding:38px 0 0}
+.brand-row{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px;border-bottom:3px solid var(--ink);padding-bottom:22px}
+.subtitle{color:var(--ink-soft);margin-top:9px;max-width:640px;font-size:16px;line-height:1.5}
+.meta-box{font-size:12.5px;color:var(--ink-soft);line-height:1.7;display:grid;grid-template-columns:auto auto;gap:0 10px;align-content:end}
+.meta-box b{color:var(--ink);font-weight:600;text-align:right}
+.meta-box span{white-space:nowrap}
+.sec-label{font-family:var(--font-display);font-size:15px;font-weight:600;color:var(--ink-faint);text-transform:uppercase;letter-spacing:.12em;margin:38px 0 14px}
+.btn{font-family:var(--font-body);font-size:13px;font-weight:600;line-height:1.2;cursor:pointer;transition:.15s;display:inline-flex;align-items:center;gap:7px;padding:9px 20px;border-radius:999px;border:1.5px solid transparent}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn-primary:hover:not(:disabled){background:var(--accent-dark);border-color:var(--accent-dark)}
+.btn-secondary{background:none;color:var(--accent);border-color:var(--accent)}
+.btn-secondary:hover:not(:disabled){background:var(--accent);color:#fff}
+.btn-neutral{background:none;color:var(--ink-soft);border-color:var(--line)}
+.btn-neutral:hover:not(:disabled){border-color:var(--ink-faint);color:var(--ink)}
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;letter-spacing:.03em;padding:3px 10px;border-radius:6px;text-transform:uppercase}
+.badge .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.badge.ok{background:var(--green-soft);color:var(--green)}
+.badge.info{background:var(--teal-soft);color:var(--teal)}
+.badge.warn{background:var(--gold-soft);color:var(--gold-deep)}
+.badge.danger{background:var(--accent-soft);color:var(--accent)}
+.badge.muted{background:var(--paper);color:var(--ink-soft);border:1px solid var(--line)}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);background:var(--card);max-height:560px;overflow-y:auto}
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl thead th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);font-weight:700;padding:10px 14px;border-bottom:2px solid var(--line);background:var(--paper);white-space:nowrap;position:sticky;top:0;z-index:2}
+.tbl tbody td{padding:10px 14px;border-bottom:1px solid var(--line);color:var(--ink-soft)}
+.tbl tbody tr:last-child td{border-bottom:none}
+.tbl tbody tr:hover{background:var(--paper)}
+.tbl td.num,.tbl th.num{text-align:right;font-variant-numeric:tabular-nums}
+.tbl tr.grp td{background:var(--ink);color:#fff;font-family:var(--font-display);font-size:15px;font-weight:600;padding:9px 14px}
+.tbl tr.grp:hover td{background:var(--ink)}
+.tbl tr.sub td{background:var(--paper);font-weight:600;color:var(--ink)}
+.tbl td.total{font-weight:700;color:var(--accent)}
+.tbl td.name{color:var(--ink);font-weight:500;padding-left:28px}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.stat::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--accent)}
+.stat.teal::before{background:var(--teal)}
+.stat.gold::before{background:var(--gold)}
+.stat.ink::before{background:var(--ink)}
+.stat .num{font-family:var(--font-display);font-size:36px;font-weight:700;line-height:1}
+.stat .lbl{font-size:12.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-soft);margin-top:6px;font-weight:600}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:24px 26px;margin-bottom:26px}
+.panel h2{font-size:21px;margin-bottom:4px}
+.panel .note{font-size:13px;color:var(--ink-faint);margin-bottom:18px}
+.upload-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+.drop{border:1.5px dashed var(--line);border-radius:var(--radius);padding:18px;text-align:center;cursor:pointer;transition:.15s;background:var(--paper)}
+.drop:hover{border-color:var(--accent)}
+.drop input{display:none}
+.drop .fname{font-size:13px;color:var(--ink-faint);margin-top:6px;word-break:break-all}
+.req{font-size:12.5px;color:var(--ink-soft);margin-top:12px}
+.req b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-faint);margin-bottom:4px}
+.req ul{margin-left:18px}
+.req li.opt{color:var(--ink-faint)}
+.status-line{margin-top:12px;min-height:24px}
+.filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 18px}
+.f-group label{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-soft);margin-bottom:4px}
+.f-group input,.f-group select{width:100%;font-family:var(--font-body);font-size:13.5px;padding:7px 9px;border:1.5px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+.f-group input:focus{outline:none;border-color:var(--accent)}
+.f-group .hint{font-size:12px;color:var(--ink-faint);margin-top:4px}
+.range{display:flex;gap:8px;align-items:center}
+.range span{color:var(--ink-faint);font-size:12px}
+.checks{display:flex;flex-wrap:wrap;gap:8px}
+.check{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;border:1.5px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer;background:#fff}
+.check input{accent-color:var(--accent)}
+.check.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.filter-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;flex-wrap:wrap}
+.result-count{font-size:14px;font-weight:600}
+.result-count b{color:var(--accent)}
+.progress{height:10px;background:var(--paper);border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-top:14px;display:none}
+.progress.on{display:block}
+.progress div{height:100%;width:0;background:var(--accent);transition:width .2s}
+.alert{border-left:4px solid var(--accent);background:var(--accent-soft);color:var(--accent-dark);padding:12px 16px;border-radius:8px;font-size:14px;margin-bottom:18px;display:none}
+.alert.on{display:block}
+.alert.warn{border-left-color:var(--gold);background:var(--gold-soft);color:var(--gold-deep)}
+.hidden{display:none}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.rule{font-size:13.5px;color:var(--ink-soft);line-height:1.6}
+.rule li{margin-left:18px;margin-bottom:4px}
+.rule code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--ink)}
+.empty-state{text-align:center;padding:40px 20px;color:var(--ink-faint)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand-row">
+      <div>
+        <h1>LaGuardia <span class="accent">Peer Advisor</span> Caseload App</h1>
+        <p class="subtitle">Assigns students without a Peer Advisor to peers in their academic department, balancing new assignments against existing caseloads, and exports the result as a CSV.</p>
+      </div>
+      <div class="meta-box">
+        <b>Version:</b><span>1.1</span>
+        <b>Released:</b><span>October 5, 2026</span>
+        <b>Developed by:</b><span>Josh Goldblatt using Claude</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ============ UPLOADS ============ -->
+  <div class="sec-label">1 &middot; Upload files</div>
+  <div class="upload-grid">
+    <div class="panel">
+      <h2>Student File</h2>
+      <div class="note">One row per student. Rows with a Peer Advisor already filled in are kept as pre-existing assignments.</div>
+      <label class="drop" id="studentDrop">
+        <input type="file" id="studentFile" accept=".csv">
+        <span class="btn btn-secondary">Choose Student CSV</span>
+        <div class="fname" id="studentName">No file selected</div>
+      </label>
+      <div class="status-line" id="studentStatus"></div>
+      <div class="req"><b>Required columns</b>
+        <ul>
+          <li>Student ID</li>
+          <li>Student Academic Department</li>
+          <li>Student Academic Department_sub</li>
+          <li>Predicted Support Level, Cumulative GPA, Earned Credits</li>
+          <li class="opt">Optional: Peer Advisor, Peer ID, Peer Academic Department. Fill these in for students who already have a peer. If the columns are absent, every student is treated as unassigned.</li>
+        </ul>
+        Other columns are kept and passed through to the export.
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Peer Advisor File</h2>
+      <div class="note">One row per peer. Peer Academic Department is either a whole department (<code>HUM</code>) or one sub-department (<code>SOCSCI-PSY</code>).</div>
+      <label class="drop" id="peerDrop">
+        <input type="file" id="peerFile" accept=".csv">
+        <span class="btn btn-secondary">Choose Peer Advisor CSV</span>
+        <div class="fname" id="peerName">No file selected</div>
+      </label>
+      <div class="status-line" id="peerStatus"></div>
+      <div class="req"><b>Required columns</b>
+        <ul>
+          <li>Staff ID</li>
+          <li>Peer Advisor</li>
+          <li>Peer Academic Department</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="alert" id="alertBox"></div>
+
+  <div class="panel">
+    <div class="row">
+      <button class="btn btn-primary" id="processBtn" disabled>Process Files</button>
+      <span class="muted" id="processMsg" style="font-size:13px">Upload both files to continue.</span>
+    </div>
+    <div class="progress" id="processProgress"><div></div></div>
+  </div>
+
+  <!-- ============ PARAMETERS ============ -->
+  <div id="paramsBlock" class="hidden">
+    <div class="sec-label">2 &middot; Set assignment parameters</div>
+    <div class="panel">
+      <h2>Who gets assigned</h2>
+      <div class="note">Only students with no Peer Advisor are candidates. Narrow the candidates here, then apply.</div>
+      <div class="filter-grid">
+        <div class="f-group" style="grid-column:1 / -1">
+          <label>Predicted Support Level</label>
+          <div class="checks" id="supportChecks"></div>
+          <div class="hint">Students with a blank support level are always included.</div>
+        </div>
+        <div class="f-group">
+          <label>Earned Credits</label>
+          <div class="range"><input type="number" id="minCredits" placeholder="Min" min="0" step="1"><span>to</span><input type="number" id="maxCredits" placeholder="Max" min="0" step="1"></div>
+          <div class="hint">Leave blank for no limit. Students with a blank value are excluded only when a limit is set.</div>
+        </div>
+        <div class="f-group">
+          <label>Cumulative GPA</label>
+          <div class="range"><input type="number" id="minGPA" placeholder="Min" min="0" max="4" step="0.01"><span>to</span><input type="number" id="maxGPA" placeholder="Max" min="0" max="4" step="0.01"></div>
+          <div class="hint">Leave blank for no limit. Students with a blank value are excluded only when a limit is set.</div>
+        </div>
+        <div class="f-group">
+          <label>Maximum total assignees per peer</label>
+          <input type="number" id="maxPerPeer" placeholder="No limit" min="1" step="1">
+          <div class="hint">Counts existing plus new. Peers already at or above this number receive no new students.</div>
+        </div>
+      </div>
+      <div class="filter-foot">
+        <div class="result-count" id="eligibleCount"></div>
+        <div class="row">
+          <button class="btn btn-neutral" id="resetBtn">Clear new assignments</button>
+          <button class="btn btn-primary" id="applyBtn">Apply Parameters &amp; Assign</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ DASHBOARD ============ -->
+  <div id="dashBlock" class="hidden">
+    <div class="sec-label">3 &middot; Review caseloads</div>
+    <div class="stat-grid" id="stats"></div>
+
+    <div class="sec-label">Advisor Caseloads</div>
+    <div class="table-wrap">
+      <table class="tbl">
+        <thead><tr>
+          <th>Peer Advisor</th>
+          <th>Scope</th>
+          <th class="num">Existing</th>
+          <th class="num">New</th>
+          <th class="num">Total</th>
+        </tr></thead>
+        <tbody id="caseloadBody"></tbody>
+      </table>
+    </div>
+
+    <div class="sec-label">Unassigned Students</div>
+    <div class="table-wrap">
+      <table class="tbl">
+        <thead><tr>
+          <th>Department</th>
+          <th>Sub-department</th>
+          <th class="num">Unassigned</th>
+          <th class="num">Excluded by parameters</th>
+          <th class="num">No peer available</th>
+          <th class="num">Peers at maximum</th>
+        </tr></thead>
+        <tbody id="unassignedBody"></tbody>
+      </table>
+    </div>
+
+    <div class="sec-label">4 &middot; Export</div>
+    <div class="panel">
+      <h2>Copy to CSV</h2>
+      <div class="note">Every student row in the original column order. New assignments have Peer Advisor, Peer ID, and Peer Academic Department filled in. A Status column is added: Pre-existing, New, or Unassigned.</div>
+      <div class="row">
+        <button class="btn btn-primary" id="exportBtn">Copy to CSV</button>
+        <span class="muted" id="exportMsg" style="font-size:13px"></span>
+      </div>
+      <div class="progress" id="exportProgress"><div></div></div>
+    </div>
+
+    <div class="sec-label">How matching works</div>
+    <div class="panel rule">
+      <ul>
+        <li>The parent department is the text before the first hyphen: <code>HUM-PHOTO</code> belongs to <code>HUM</code>; <code>BAT</code> belongs to <code>BAT</code>.</li>
+        <li>A student's eligible peers are every peer listed under the student's sub-department plus every peer listed under the student's parent department. Those peers form one pool.</li>
+        <li>If that pool is empty (no peer for the sub and no department-wide peer), the student can go to any peer in the department.</li>
+        <li>Students with the fewest eligible peers are placed first. Each student goes to the eligible peer with the lowest current total (existing + new). Peers at the maximum are skipped.</li>
+        <li>Department and sub-department values are compared after trimming spaces and ignoring case.</li>
+      </ul>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ============================================================
+   State
+   ============================================================ */
+const S = {
+  studentHeaders: [], students: [],   // raw rows, original order
+  peerHeaders: [],    peers: [],
+  existing: [], candidates: [],       // split of students
+  newAssign: new Map(),               // studentIdx -> peer object
+  reason: new Map(),                  // studentIdx -> 'param' | 'nopeer' | 'max'
+  studentsLoaded: false, peersLoaded: false, processed: false
+};
+const COL = {
+  sid:'Student ID', dept:'Student Academic Department', sub:'Student Academic Department_sub',
+  pa:'Peer Advisor', pid:'Peer ID', pdept:'Peer Academic Department',
+  psl:'Predicted Support Level', gpa:'Cumulative GPA', cred:'Earned Credits',
+  staff:'Staff ID'
+};
+const REQ_STUDENT = [COL.sid, COL.dept, COL.sub, COL.psl, COL.gpa, COL.cred];
+const OPT_STUDENT = [COL.pa, COL.pid, COL.pdept];   // absent = no prior assignments; added to the export
+const REQ_PEER    = [COL.staff, COL.pa, COL.pdept];
+
+const $ = id => document.getElementById(id);
+const norm = v => (v == null ? '' : String(v)).trim();
+const key  = v => norm(v).toUpperCase();
+const parentOf = v => key(v).split('-')[0].trim();
+const isSub = v => key(v).includes('-');
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ============================================================
+   CSV parsing (quotes, embedded commas/newlines, BOM, CRLF)
+   ============================================================ */
+function parseCSV(text){
+  if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  const rows = []; let row = [], field = '', inQ = false;
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (inQ){
+      if (c === '"'){ if (text[i+1] === '"'){ field += '"'; i++; } else inQ = false; }
+      else field += c;
+    } else {
+      if (c === '"') inQ = true;
+      else if (c === ','){ row.push(field); field = ''; }
+      else if (c === '\n' || c === '\r'){
+        if (c === '\r' && text[i+1] === '\n') i++;
+        row.push(field); rows.push(row); row = []; field = '';
+      } else field += c;
+    }
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  const nonEmpty = rows.filter(r => r.some(x => norm(x) !== ''));
+  if (!nonEmpty.length) throw new Error('File is empty.');
+  const headers = nonEmpty[0].map(h => norm(h));
+  const data = nonEmpty.slice(1).map(r => { const o = {}; headers.forEach((h,i) => o[h] = r[i] == null ? '' : r[i]); return o; });
+  return { headers, data };
+}
+
+/* ============================================================
+   Uploads
+   ============================================================ */
+function setStatus(id, html){ $(id).innerHTML = html; }
+function showAlert(msg, kind){ const a = $('alertBox'); a.className = 'alert on' + (kind === 'warn' ? ' warn' : ''); a.innerHTML = msg; }
+function hideAlert(){ $('alertBox').className = 'alert'; }
+
+function loadFile(input, nameEl, statusEl, required, onOk){
+  const f = input.files[0]; if (!f) return;
+  $(nameEl).textContent = f.name;
+  const rd = new FileReader();
+  rd.onload = e => {
+    try {
+      const parsed = parseCSV(e.target.result);
+      const missing = required.filter(c => !parsed.headers.includes(c));
+      if (missing.length){
+        setStatus(statusEl, `<span class="badge danger"><span class="dot"></span>Missing columns</span> <span style="font-size:13px">${esc(missing.join(', '))}</span>`);
+        onOk(null); return;
+      }
+      let note = '';
+      if (required === REQ_STUDENT){
+        const absent = OPT_STUDENT.filter(c => !parsed.headers.includes(c));
+        if (absent.length) note = ` <span class="muted">&middot; ${esc(absent.join(', '))} not in file; treating all students as unassigned. Columns will be added to the export.</span>`;
+      }
+      setStatus(statusEl, `<span class="badge ok"><span class="dot"></span>Loaded</span> <span style="font-size:13px">${parsed.data.length.toLocaleString()} rows${note}</span>`);
+      onOk(parsed);
+    } catch (err){
+      setStatus(statusEl, `<span class="badge danger"><span class="dot"></span>Could not read file</span> <span style="font-size:13px">${esc(err.message)}</span>`);
+      onOk(null);
+    }
+  };
+  rd.readAsText(f);
+}
+
+$('studentFile').addEventListener('change', e => loadFile(e.target, 'studentName', 'studentStatus', REQ_STUDENT, p => {
+  S.studentsLoaded = !!p; if (p){ S.studentHeaders = p.headers; S.students = p.data; } readyCheck();
+}));
+$('peerFile').addEventListener('change', e => loadFile(e.target, 'peerName', 'peerStatus', REQ_PEER, p => {
+  S.peersLoaded = !!p; if (p){ S.peerHeaders = p.headers; S.peers = p.data; } readyCheck();
+}));
+
+function readyCheck(){
+  const ok = S.studentsLoaded && S.peersLoaded;
+  $('processBtn').disabled = !ok;
+  $('processMsg').textContent = ok ? 'Both files loaded. Ready to process.' : 'Upload both files to continue.';
+  S.processed = false;
+  $('paramsBlock').classList.add('hidden'); $('dashBlock').classList.add('hidden');
+  hideAlert();
+}
+
+/* ============================================================
+   Process
+   ============================================================ */
+async function runProgress(barId, steps){
+  const bar = $(barId); bar.classList.add('on'); const fill = bar.firstElementChild;
+  for (let i = 1; i <= steps; i++){ fill.style.width = Math.round(100*i/steps) + '%'; await sleep(60); }
+  await sleep(250); bar.classList.remove('on'); fill.style.width = '0';
+}
+
+$('processBtn').addEventListener('click', async () => {
+  $('processBtn').disabled = true;
+  await runProgress('processProgress', 8);
+  try {
+    analyze();
+    buildSupportChecks();
+    S.newAssign = new Map(); S.reason = new Map();
+    S.processed = true;
+    $('paramsBlock').classList.remove('hidden'); $('dashBlock').classList.remove('hidden');
+    updateEligibleCount(); render();
+    $('processMsg').textContent = 'Processed. Set parameters below, then apply.';
+  } catch (err){ showAlert('Processing error: ' + esc(err.message)); }
+  $('processBtn').disabled = false;
+});
+
+function analyze(){
+  S.existing = []; S.candidates = [];
+  S.students.forEach((r, i) => { (norm(r[COL.pa]) ? S.existing : S.candidates).push(i); });
+
+  // Peer objects, keyed by Staff ID (fallback: name)
+  S.peerObjs = S.peers.map((r, i) => ({
+    idx: i, staffId: norm(r[COL.staff]), name: norm(r[COL.pa]), dept: norm(r[COL.pdept]),
+    deptKey: key(r[COL.pdept]), parent: parentOf(r[COL.pdept]), sub: isSub(r[COL.pdept]),
+    id: norm(r[COL.staff]) || ('NAME:' + key(r[COL.pa]))
+  })).filter(p => p.name && p.dept);
+
+  const warnings = [];
+  const noDept = S.peers.filter(r => norm(r[COL.pa]) && !norm(r[COL.pdept])).length;
+  if (noDept) warnings.push(`${noDept} peer row(s) have no Peer Academic Department and were ignored.`);
+  const noSub = S.candidates.filter(i => !norm(S.students[i][COL.sub])).length;
+  if (noSub) warnings.push(`${noSub} unassigned student(s) have a blank sub-department; they match on the parent department only.`);
+  const noDeptS = S.candidates.filter(i => !norm(S.students[i][COL.dept])).length;
+  if (noDeptS) warnings.push(`${noDeptS} unassigned student(s) have a blank Student Academic Department and cannot be matched.`);
+  if (warnings.length) showAlert(warnings.map(esc).join('<br>'), 'warn'); else hideAlert();
+}
+
+/* Existing load per peer id, resolving name -> Staff ID when Peer ID is blank */
+function existingLoads(){
+  const byName = new Map(); S.peerObjs.forEach(p => byName.set(key(p.name), p.id));
+  const loads = new Map(); const meta = new Map(); // id -> {name, dept}
+  S.existing.forEach(i => {
+    const r = S.students[i];
+    const id = norm(r[COL.pid]) || byName.get(key(r[COL.pa])) || ('NAME:' + key(r[COL.pa]));
+    loads.set(id, (loads.get(id) || 0) + 1);
+    if (!meta.has(id)) meta.set(id, { name: norm(r[COL.pa]), dept: norm(r[COL.pdept]) });
+  });
+  return { loads, meta };
+}
+
+/* ============================================================
+   Parameters
+   ============================================================ */
+function buildSupportChecks(){
+  const levels = [...new Set(S.students.map(r => norm(r[COL.psl])).filter(Boolean))].sort();
+  $('supportChecks').innerHTML = levels.map(l =>
+    `<label class="check on"><input type="checkbox" value="${esc(l)}" checked>${esc(l)}</label>`).join('') ||
+    '<span class="muted" style="font-size:13px">No support levels found in file.</span>';
+  $('supportChecks').querySelectorAll('input').forEach(cb => cb.addEventListener('change', e => {
+    e.target.parentElement.classList.toggle('on', e.target.checked); updateEligibleCount();
+  }));
+}
+['minCredits','maxCredits','minGPA','maxGPA','maxPerPeer'].forEach(id => $(id).addEventListener('input', updateEligibleCount));
+
+function readParams(){
+  const num = id => { const v = $(id).value.trim(); return v === '' ? null : Number(v); };
+  return {
+    levels: new Set([...$('supportChecks').querySelectorAll('input:checked')].map(cb => cb.value)),
+    minC: num('minCredits'), maxC: num('maxCredits'), minG: num('minGPA'), maxG: num('maxGPA'),
+    maxPer: num('maxPerPeer')
+  };
+}
+function inRange(raw, lo, hi){
+  if (lo == null && hi == null) return true;
+  const v = parseFloat(String(raw).replace(/,/g,'')); if (isNaN(v)) return false;
+  return (lo == null || v >= lo) && (hi == null || v <= hi);
+}
+function passes(r, P){
+  const lvl = norm(r[COL.psl]);
+  if (lvl && !P.levels.has(lvl)) return false;
+  return inRange(r[COL.cred], P.minC, P.maxC) && inRange(r[COL.gpa], P.minG, P.maxG);
+}
+function updateEligibleCount(){
+  if (!S.processed) return;
+  const P = readParams();
+  const n = S.candidates.filter(i => passes(S.students[i], P)).length;
+  $('eligibleCount').innerHTML = `<b>${n.toLocaleString()}</b> of ${S.candidates.length.toLocaleString()} unassigned students meet the parameters`;
+}
+
+/* ============================================================
+   Matching + balancing
+   ============================================================ */
+function eligiblePeers(r){
+  const parent = key(r[COL.dept]); const sub = key(r[COL.sub]);
+  if (!parent) return [];
+  const pool = S.peerObjs.filter(p => p.deptKey === parent || (sub && p.deptKey === sub));
+  if (pool.length) return pool;
+  return S.peerObjs.filter(p => p.parent === parent);   // department-wide fallback
+}
+
+function assign(){
+  const P = readParams();
+  const { loads } = existingLoads();
+  const totals = new Map(loads);                       // id -> existing + new
+  const newCount = new Map();
+  S.newAssign = new Map(); S.reason = new Map();
+
+  const work = [];
+  S.candidates.forEach(i => {
+    const r = S.students[i];
+    if (!passes(r, P)){ S.reason.set(i, 'param'); return; }
+    const pool = eligiblePeers(r);
+    if (!pool.length){ S.reason.set(i, 'nopeer'); return; }
+    work.push({ i, pool });
+  });
+  work.sort((a, b) => a.pool.length - b.pool.length || a.i - b.i);   // narrow pools first
+
+  for (const w of work){
+    let best = null, bestT = Infinity, bestN = Infinity;
+    for (const p of w.pool){
+      const t = totals.get(p.id) || 0;
+      if (P.maxPer != null && t >= P.maxPer) continue;
+      const n = newCount.get(p.id) || 0;
+      if (t < bestT || (t === bestT && n < bestN)){ best = p; bestT = t; bestN = n; }
+    }
+    if (!best){ S.reason.set(w.i, 'max'); continue; }
+    S.newAssign.set(w.i, best);
+    totals.set(best.id, bestT + 1); newCount.set(best.id, bestN + 1);
+  }
+}
+
+$('applyBtn').addEventListener('click', () => { assign(); render(); });
+$('resetBtn').addEventListener('click', () => { S.newAssign = new Map(); S.reason = new Map(); render(); });
+
+/* ============================================================
+   Render
+   ============================================================ */
+function render(){
+  const { loads, meta } = existingLoads();
+  const newBy = new Map();
+  S.newAssign.forEach(p => newBy.set(p.id, (newBy.get(p.id) || 0) + 1));
+
+  // Stats
+  const unassigned = S.candidates.length - S.newAssign.size;
+  $('stats').innerHTML = `
+    <div class="stat ink"><div class="num">${S.students.length.toLocaleString()}</div><div class="lbl">Students</div></div>
+    <div class="stat teal"><div class="num">${S.existing.length.toLocaleString()}</div><div class="lbl">Pre-existing</div></div>
+    <div class="stat"><div class="num">${S.newAssign.size.toLocaleString()}</div><div class="lbl">New assignments</div></div>
+    <div class="stat gold"><div class="num">${unassigned.toLocaleString()}</div><div class="lbl">Still unassigned</div></div>`;
+
+  // Caseload table: every peer in peer file + any existing advisor not in it
+  const rows = new Map();
+  S.peerObjs.forEach(p => rows.set(p.id, { name: p.name, dept: p.dept, parent: p.parent, inFile: true }));
+  meta.forEach((m, id) => { if (!rows.has(id)) rows.set(id, { name: m.name, dept: m.dept, parent: parentOf(m.dept) || '—', inFile: false }); });
+  const groups = new Map();
+  rows.forEach((r, id) => {
+    r.existing = loads.get(id) || 0; r.new = newBy.get(id) || 0; r.total = r.existing + r.new;
+    const g = r.parent || '—'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r);
+  });
+  let html = '';
+  [...groups.keys()].sort().forEach(g => {
+    const list = groups.get(g).sort((a, b) => a.dept.localeCompare(b.dept) || b.total - a.total || a.name.localeCompare(b.name));
+    const ge = list.reduce((s, r) => s + r.existing, 0), gn = list.reduce((s, r) => s + r.new, 0);
+    html += `<tr class="grp"><td colspan="2">${esc(g)}</td><td class="num">${ge}</td><td class="num">${gn}</td><td class="num">${ge+gn}</td></tr>`;
+    list.forEach(r => {
+      const scope = r.dept.toUpperCase() === g ? `<span class="badge info">Department</span> ${esc(r.dept)}` : `<span class="badge muted">Sub</span> ${esc(r.dept)}`;
+      const flag = r.inFile ? '' : ' <span class="badge warn" title="Appears in Student File but not in Peer Advisor File">Not in peer file</span>';
+      html += `<tr><td class="name">${esc(r.name)}${flag}</td><td>${scope}</td><td class="num">${r.existing}</td><td class="num">${r.new}</td><td class="num total">${r.total}</td></tr>`;
+    });
+  });
+  $('caseloadBody').innerHTML = html || '<tr><td colspan="5" class="empty-state">No peers found.</td></tr>';
+
+  // Unassigned table
+  const un = new Map(); // dept -> sub -> {n, param, nopeer, max}
+  S.candidates.forEach(i => {
+    if (S.newAssign.has(i)) return;
+    const r = S.students[i]; const d = norm(r[COL.dept]) || '—'; const s = norm(r[COL.sub]) || '—';
+    if (!un.has(d)) un.set(d, new Map()); const m = un.get(d);
+    if (!m.has(s)) m.set(s, { n:0, param:0, nopeer:0, max:0 });
+    const o = m.get(s); o.n++; const why = S.reason.get(i); if (why) o[why]++;
+  });
+  let uh = '';
+  [...un.keys()].sort().forEach(d => {
+    const subs = un.get(d); const tot = { n:0, param:0, nopeer:0, max:0 };
+    subs.forEach(o => { tot.n += o.n; tot.param += o.param; tot.nopeer += o.nopeer; tot.max += o.max; });
+    uh += `<tr class="sub"><td>${esc(d)}</td><td>All</td><td class="num total">${tot.n}</td><td class="num">${tot.param}</td><td class="num">${tot.nopeer}</td><td class="num">${tot.max}</td></tr>`;
+    [...subs.keys()].sort().forEach(s => { const o = subs.get(s);
+      uh += `<tr><td></td><td>${esc(s)}</td><td class="num">${o.n}</td><td class="num">${o.param}</td><td class="num">${o.nopeer}</td><td class="num">${o.max}</td></tr>`; });
+  });
+  $('unassignedBody').innerHTML = uh || '<tr><td colspan="6" class="empty-state">Every candidate student has been assigned.</td></tr>';
+}
+
+/* ============================================================
+   Export
+   ============================================================ */
+function csvCell(v){ v = v == null ? '' : String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v; }
+
+$('exportBtn').addEventListener('click', async () => {
+  $('exportBtn').disabled = true; $('exportMsg').textContent = 'Building file…';
+  await runProgress('exportProgress', 6);
+  const headers = [...S.studentHeaders];
+  OPT_STUDENT.forEach(c => { if (!headers.includes(c)) headers.push(c); });
+  if (!headers.includes('Status')) headers.push('Status');
+  const lines = [headers.map(csvCell).join(',')];
+  S.students.forEach((r, i) => {
+    const out = { ...r };
+    if (norm(r[COL.pa])) out.Status = 'Pre-existing';
+    else if (S.newAssign.has(i)){ const p = S.newAssign.get(i); out[COL.pa] = p.name; out[COL.pid] = p.staffId; out[COL.pdept] = p.dept; out.Status = 'New'; }
+    else out.Status = 'Unassigned';
+    lines.push(headers.map(h => csvCell(out[h])).join(','));
+  });
+  const blob = new Blob(['﻿' + lines.join('\r\n')], { type:'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `Peer Advisor Caseload ${new Date().toISOString().slice(0,10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+  $('exportMsg').textContent = `Downloaded ${S.students.length.toLocaleString()} rows (${S.newAssign.size.toLocaleString()} new).`;
+  $('exportBtn').disabled = false;
+});
+</script>
+</body>
+</html>
