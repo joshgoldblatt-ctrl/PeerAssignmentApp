@@ -1,12 +1,20 @@
 <!--
 ================================================================================
   App:          LaGuardia Peer Advisor Caseload App
-  Version:      1.1
-  Released:     October 5, 2026
+  Version:      1.2
+  Released:     December 8, 2026
   Developed by: Josh Goldblatt using Claude
 ================================================================================
   CHANGELOG (most recent first)
 --------------------------------------------------------------------------------
+  v1.2  2026-12-08
+    - Restyled to the mono standard design: IBM Plex Sans and Mono, light-gray
+      page with white bordered panels, square corners, no shadows, one blue
+      accent, light and dark themes, outline title icon.
+    - Headings, labels, and buttons are now sentence case. Navigate column
+      names are unchanged.
+    - Visual only. Matching, balancing, parameters, and the CSV export are
+      unchanged from v1.1.
   v1.1  2026-10-05
     - Peer Advisor, Peer ID, and Peer Academic Department are now optional in
       the Student File. v1.0 rejected a file that lacked them, which blocked
@@ -49,114 +57,149 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>LaGuardia Peer Advisor Caseload App 1.1</title>
+<title>LaGuardia Peer Advisor Caseload App 1.2</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+/* ============================================================================
+   DESIGN TOKENS (standard-design-mono). Light values in the bare :root; the
+   two dark blocks redefine them.
+   ========================================================================== */
 :root{
-  --ink:#22253a; --ink-soft:#565b76; --ink-faint:#8b8fa6;
-  --paper:#f7f4ee; --card:#ffffff; --line:#e4dfd4;
-  --accent:#b5482e; --accent-dark:#9c3c25; --accent-soft:#f3ddd6;
-  --teal:#2e6e72; --teal-soft:#d9e8e8;
-  --gold:#c8922c; --gold-deep:#8a6516; --gold-soft:#f4ecd9;
-  --green:#3f7d57; --green-soft:#dcecdf;
-  --radius:12px;
-  --shadow:0 1px 2px rgba(34,37,58,.06), 0 6px 18px -8px rgba(34,37,58,.12);
-  --font-display:'Fraunces', Georgia, serif;
-  --font-body:'Source Sans 3', 'Segoe UI', sans-serif;
+  --page:#ebebe9;
+  --paper:#ffffff;
+  --wash:#f4f4f3;
+  --ink:#141414;
+  --muted:#5c5c5a;
+  --faint:#8a8a87;
+  --line:#d6d6d3;
+  --line-strong:#8a8a87;
+  --key:#0b5c7a;
+  --key-soft:#e3eef2;
+  --ok:#2f6b45;      --ok-soft:#e3efe7;
+  --warn:#7a5a0c;    --warn-soft:#f1ede1;
+  --danger:#9a2f22;  --danger-soft:#f4e3e0;
+  --font-body:"IBM Plex Sans","Segoe UI",Helvetica,Arial,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --page:#0e0e0e; --paper:#151515; --wash:#1f1f1f; --ink:#ededeb; --muted:#a3a3a0; --faint:#7c7c79;
+    --line:#363634; --line-strong:#6e6e6b; --key:#7cc4de; --key-soft:#16303a;
+    --ok:#8fcaa3; --ok-soft:#17281d; --warn:#e2cf8f; --warn-soft:#2b2718;
+    --danger:#eba195; --danger-soft:#331b17;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --page:#0e0e0e; --paper:#151515; --wash:#1f1f1f; --ink:#ededeb; --muted:#a3a3a0; --faint:#7c7c79;
+  --line:#363634; --line-strong:#6e6e6b; --key:#7cc4de; --key-soft:#16303a;
+  --ok:#8fcaa3; --ok-soft:#17281d; --warn:#e2cf8f; --warn-soft:#2b2718;
+  --danger:#eba195; --danger-soft:#331b17;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:var(--font-body);background:var(--paper);color:var(--ink);font-size:15.5px;line-height:1.55;
-  background-image:radial-gradient(circle at 12% -10%, rgba(181,72,46,.05), transparent 40%),
-                   radial-gradient(circle at 95% 0%, rgba(46,110,114,.05), transparent 35%)}
-.wrap{max-width:1180px;margin:0 auto;padding:0 28px 80px}
-h1{font-family:var(--font-display);font-weight:700;font-size:clamp(28px,4vw,42px);line-height:1.05;letter-spacing:-.5px}
-h1 .accent{color:var(--accent)}
-h2{font-family:var(--font-display);font-weight:600;font-size:24px;line-height:1.1;letter-spacing:-.2px}
-h3{font-family:var(--font-display);font-weight:600;font-size:18px;line-height:1.15}
-.muted{color:var(--ink-faint)}
-header{padding:38px 0 0}
-.brand-row{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px;border-bottom:3px solid var(--ink);padding-bottom:22px}
-.subtitle{color:var(--ink-soft);margin-top:9px;max-width:640px;font-size:16px;line-height:1.5}
-.meta-box{font-size:12.5px;color:var(--ink-soft);line-height:1.7;display:grid;grid-template-columns:auto auto;gap:0 10px;align-content:end}
+html{-webkit-text-size-adjust:100%;background:var(--page)}
+body{font-family:var(--font-body);background:var(--page);color:var(--ink);font-size:15px;line-height:1.5}
+@media print{html,body{background:#fff}}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px 64px}
+h1{font-size:30px;font-weight:600;line-height:1.15;text-wrap:balance;display:flex;align-items:center;gap:10px}
+h1 .title-icon{flex:0 0 auto;width:28px;height:28px;color:var(--ink)}
+h2{font-size:19px;font-weight:600;text-wrap:balance}
+h3{font-size:15px;font-weight:600}
+.muted{color:var(--faint)}
+code{font-family:var(--font-mono);font-size:.9em}
+a{color:var(--key)}
+:focus-visible{outline:2px solid var(--key);outline-offset:2px}
+header{padding:32px 0 0}
+.brand-row{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;border-bottom:2px solid var(--ink);padding-bottom:20px}
+.subtitle{color:var(--muted);margin-top:8px;max-width:64ch}
+.meta-box{font-size:12.5px;color:var(--muted);line-height:1.7;display:grid;grid-template-columns:auto auto;gap:0 10px;align-content:end}
 .meta-box b{color:var(--ink);font-weight:600;text-align:right}
 .meta-box span{white-space:nowrap}
-.sec-label{font-family:var(--font-display);font-size:15px;font-weight:600;color:var(--ink-faint);text-transform:uppercase;letter-spacing:.12em;margin:38px 0 14px}
-.btn{font-family:var(--font-body);font-size:13px;font-weight:600;line-height:1.2;cursor:pointer;transition:.15s;display:inline-flex;align-items:center;gap:7px;padding:9px 20px;border-radius:999px;border:1.5px solid transparent}
-.btn:disabled{opacity:.5;cursor:not-allowed}
-.btn-primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-.btn-primary:hover:not(:disabled){background:var(--accent-dark);border-color:var(--accent-dark)}
-.btn-secondary{background:none;color:var(--accent);border-color:var(--accent)}
-.btn-secondary:hover:not(:disabled){background:var(--accent);color:#fff}
-.btn-neutral{background:none;color:var(--ink-soft);border-color:var(--line)}
-.btn-neutral:hover:not(:disabled){border-color:var(--ink-faint);color:var(--ink)}
-.badge{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;letter-spacing:.03em;padding:3px 10px;border-radius:6px;text-transform:uppercase}
-.badge .dot{width:7px;height:7px;border-radius:50%;background:currentColor}
-.badge.ok{background:var(--green-soft);color:var(--green)}
-.badge.info{background:var(--teal-soft);color:var(--teal)}
-.badge.warn{background:var(--gold-soft);color:var(--gold-deep)}
-.badge.danger{background:var(--accent-soft);color:var(--accent)}
-.badge.muted{background:var(--paper);color:var(--ink-soft);border:1px solid var(--line)}
-.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);background:var(--card);max-height:560px;overflow-y:auto}
+.sec-label{font-size:19px;font-weight:600;color:var(--ink);margin:32px 0 14px}
+
+/* ---------- Buttons ---------- */
+.btn{font-family:var(--font-body);font-size:13px;font-weight:600;line-height:1.2;cursor:pointer;display:inline-flex;align-items:center;gap:7px;padding:8px 16px;border:1px solid var(--ink);border-radius:0}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn-primary{background:var(--ink);color:var(--paper)}
+.btn-secondary{background:none;color:var(--ink)}
+.btn-secondary:hover:not(:disabled){background:var(--wash)}
+.btn-neutral{background:none;color:var(--muted);border-color:var(--line)}
+.btn-neutral:hover:not(:disabled){border-color:var(--line-strong);color:var(--ink)}
+
+/* ---------- Status badges (status colors only here and on alerts) ---------- */
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:2px 8px;border:1px solid transparent}
+.badge .dot{width:7px;height:7px;background:currentColor}
+.badge.ok{background:var(--ok-soft);color:var(--ok)}
+.badge.info{background:var(--key-soft);color:var(--key)}
+.badge.warn{background:var(--warn-soft);color:var(--warn)}
+.badge.danger{background:var(--danger-soft);color:var(--danger)}
+.badge.muted{background:var(--wash);color:var(--muted);border-color:var(--line)}
+
+/* ---------- Tables ---------- */
+.table-wrap{overflow-x:auto;border:1px solid var(--line-strong);background:var(--paper);max-height:560px;overflow-y:auto}
 .tbl{width:100%;border-collapse:collapse;font-size:13.5px}
-.tbl thead th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);font-weight:700;padding:10px 14px;border-bottom:2px solid var(--line);background:var(--paper);white-space:nowrap;position:sticky;top:0;z-index:2}
-.tbl tbody td{padding:10px 14px;border-bottom:1px solid var(--line);color:var(--ink-soft)}
+.tbl thead th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:7px 10px;border-bottom:1px solid var(--line-strong);background:var(--wash);white-space:nowrap;position:sticky;top:0;z-index:2}
+.tbl tbody td{padding:7px 10px;border-bottom:1px solid var(--line);color:var(--ink)}
 .tbl tbody tr:last-child td{border-bottom:none}
-.tbl tbody tr:hover{background:var(--paper)}
 .tbl td.num,.tbl th.num{text-align:right;font-variant-numeric:tabular-nums}
-.tbl tr.grp td{background:var(--ink);color:#fff;font-family:var(--font-display);font-size:15px;font-weight:600;padding:9px 14px}
-.tbl tr.grp:hover td{background:var(--ink)}
-.tbl tr.sub td{background:var(--paper);font-weight:600;color:var(--ink)}
-.tbl td.total{font-weight:700;color:var(--accent)}
-.tbl td.name{color:var(--ink);font-weight:500;padding-left:28px}
-.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px 20px;box-shadow:var(--shadow);position:relative;overflow:hidden}
-.stat::before{content:'';position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--accent)}
-.stat.teal::before{background:var(--teal)}
-.stat.gold::before{background:var(--gold)}
-.stat.ink::before{background:var(--ink)}
-.stat .num{font-family:var(--font-display);font-size:36px;font-weight:700;line-height:1}
-.stat .lbl{font-size:12.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-soft);margin-top:6px;font-weight:600}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:24px 26px;margin-bottom:26px}
-.panel h2{font-size:21px;margin-bottom:4px}
-.panel .note{font-size:13px;color:var(--ink-faint);margin-bottom:18px}
-.upload-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
-.drop{border:1.5px dashed var(--line);border-radius:var(--radius);padding:18px;text-align:center;cursor:pointer;transition:.15s;background:var(--paper)}
-.drop:hover{border-color:var(--accent)}
+.tbl tr.grp td{background:var(--wash);color:var(--ink);font-family:var(--font-mono);font-size:13px;font-weight:500;border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line-strong)}
+.tbl tbody tr.grp:first-child td{border-top:0}
+.tbl tr.sub td{background:var(--wash);font-weight:600;color:var(--ink)}
+.tbl td.total{font-weight:600;color:var(--ink)}
+.tbl td.name{color:var(--ink);padding-left:24px}
+
+/* ---------- Stat cards ---------- */
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.stat{background:var(--paper);border:1px solid var(--line-strong);padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.stat .num{font-size:30px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat .lbl{font-size:12.5px;color:var(--muted)}
+
+/* ---------- Panels and uploads ---------- */
+.panel{background:var(--paper);border:1px solid var(--line-strong);padding:20px;margin-bottom:20px}
+.panel h2{font-size:16px;margin-bottom:4px}
+.panel .note{font-size:12.5px;color:var(--muted);margin-bottom:16px;max-width:68ch}
+.upload-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.drop{display:block;border:1px dashed var(--line-strong);padding:16px;text-align:center;cursor:pointer;background:var(--wash)}
+.drop:hover{border-color:var(--ink)}
 .drop input{display:none}
-.drop .fname{font-size:13px;color:var(--ink-faint);margin-top:6px;word-break:break-all}
-.req{font-size:12.5px;color:var(--ink-soft);margin-top:12px}
-.req b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-faint);margin-bottom:4px}
+.drop .fname{font-size:12.5px;color:var(--faint);margin-top:6px;word-break:break-all}
+.req{font-size:12.5px;color:var(--muted);margin-top:12px}
+.req b{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px}
 .req ul{margin-left:18px}
-.req li.opt{color:var(--ink-faint)}
+.req li.opt{color:var(--faint)}
 .status-line{margin-top:12px;min-height:24px}
-.filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 18px}
-.f-group label{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--ink-soft);margin-bottom:4px}
-.f-group input,.f-group select{width:100%;font-family:var(--font-body);font-size:13.5px;padding:7px 9px;border:1.5px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
-.f-group input:focus{outline:none;border-color:var(--accent)}
-.f-group .hint{font-size:12px;color:var(--ink-faint);margin-top:4px}
+
+/* ---------- Parameters ---------- */
+.filter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px 16px}
+.f-group label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px}
+.f-group input,.f-group select{width:100%;font-family:var(--font-body);font-size:14px;padding:7px 10px;border:1px solid var(--line-strong);border-radius:0;background:var(--paper);color:var(--ink)}
+.f-group .hint{font-size:12px;color:var(--faint);margin-top:4px}
 .range{display:flex;gap:8px;align-items:center}
-.range span{color:var(--ink-faint);font-size:12px}
-.checks{display:flex;flex-wrap:wrap;gap:8px}
-.check{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;border:1.5px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer;background:#fff}
-.check input{accent-color:var(--accent)}
-.check.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
-.filter-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;flex-wrap:wrap}
-.result-count{font-size:14px;font-weight:600}
-.result-count b{color:var(--accent)}
-.progress{height:10px;background:var(--paper);border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-top:14px;display:none}
+.range span{color:var(--faint);font-size:12px}
+.checks{display:flex;flex-wrap:wrap;gap:6px}
+.f-group label.check{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:400;color:var(--muted);border:1px solid var(--line);padding:4px 10px;margin-bottom:0;cursor:pointer;background:var(--paper)}
+.f-group label.check input{width:auto;padding:0;accent-color:var(--ink)}
+.f-group label.check.on{border-color:var(--ink);color:var(--ink);background:var(--wash)}
+.filter-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;flex-wrap:wrap}
+.result-count{font-size:13.5px}
+.result-count b{font-weight:600;font-variant-numeric:tabular-nums}
+
+/* ---------- Progress and alerts ---------- */
+.progress{height:10px;background:var(--wash);border:1px solid var(--line);overflow:hidden;margin-top:14px;display:none}
 .progress.on{display:block}
-.progress div{height:100%;width:0;background:var(--accent);transition:width .2s}
-.alert{border-left:4px solid var(--accent);background:var(--accent-soft);color:var(--accent-dark);padding:12px 16px;border-radius:8px;font-size:14px;margin-bottom:18px;display:none}
+.progress div{height:100%;width:0;background:var(--ink);transition:width .2s}
+.alert{border-left:3px solid var(--danger);background:var(--danger-soft);color:var(--danger);padding:10px 14px;font-size:13.5px;margin-bottom:20px;display:none}
 .alert.on{display:block}
-.alert.warn{border-left-color:var(--gold);background:var(--gold-soft);color:var(--gold-deep)}
+.alert.warn{border-left-color:var(--warn);background:var(--warn-soft);color:var(--warn)}
 .hidden{display:none}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.rule{font-size:13.5px;color:var(--ink-soft);line-height:1.6}
-.rule li{margin-left:18px;margin-bottom:4px}
-.rule code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--ink)}
-.empty-state{text-align:center;padding:40px 20px;color:var(--ink-faint)}
+.rule{font-size:13.5px;color:var(--muted);line-height:1.6}
+.rule li{margin-left:18px;margin-bottom:4px;max-width:78ch}
+.rule code,.note code{font-family:var(--font-mono);font-size:12px;background:var(--wash);border:1px solid var(--line);padding:0 4px;color:var(--ink)}
+.empty-state{text-align:center;padding:40px 20px;color:var(--faint)}
 </style>
 </head>
 <body>
@@ -165,12 +208,12 @@ header{padding:38px 0 0}
   <header>
     <div class="brand-row">
       <div>
-        <h1>LaGuardia <span class="accent">Peer Advisor</span> Caseload App</h1>
+        <h1><span>LaGuardia Peer Advisor Caseload App</span><svg class="title-icon" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.25"/><path d="M3 20v-1.5a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5V20"/><path d="M16 4.9a3.25 3.25 0 0 1 0 6.2"/><path d="M18.5 13.9a5 5 0 0 1 2.5 4.6V20"/></svg></h1>
         <p class="subtitle">Assigns students without a Peer Advisor to peers in their academic department, balancing new assignments against existing caseloads, and exports the result as a CSV.</p>
       </div>
       <div class="meta-box">
-        <b>Version:</b><span>1.1</span>
-        <b>Released:</b><span>October 5, 2026</span>
+        <b>Version:</b><span>1.2</span>
+        <b>Released:</b><span>December 8, 2026</span>
         <b>Developed by:</b><span>Josh Goldblatt using Claude</span>
       </div>
     </div>
@@ -180,11 +223,11 @@ header{padding:38px 0 0}
   <div class="sec-label">1 &middot; Upload files</div>
   <div class="upload-grid">
     <div class="panel">
-      <h2>Student File</h2>
+      <h2>Student file</h2>
       <div class="note">One row per student. Rows with a Peer Advisor already filled in are kept as pre-existing assignments.</div>
       <label class="drop" id="studentDrop">
         <input type="file" id="studentFile" accept=".csv">
-        <span class="btn btn-secondary">Choose Student CSV</span>
+        <span class="btn btn-secondary">Choose student CSV</span>
         <div class="fname" id="studentName">No file selected</div>
       </label>
       <div class="status-line" id="studentStatus"></div>
@@ -200,11 +243,11 @@ header{padding:38px 0 0}
       </div>
     </div>
     <div class="panel">
-      <h2>Peer Advisor File</h2>
+      <h2>Peer advisor file</h2>
       <div class="note">One row per peer. Peer Academic Department is either a whole department (<code>HUM</code>) or one sub-department (<code>SOCSCI-PSY</code>).</div>
       <label class="drop" id="peerDrop">
         <input type="file" id="peerFile" accept=".csv">
-        <span class="btn btn-secondary">Choose Peer Advisor CSV</span>
+        <span class="btn btn-secondary">Choose peer advisor CSV</span>
         <div class="fname" id="peerName">No file selected</div>
       </label>
       <div class="status-line" id="peerStatus"></div>
@@ -222,7 +265,7 @@ header{padding:38px 0 0}
 
   <div class="panel">
     <div class="row">
-      <button class="btn btn-primary" id="processBtn" disabled>Process Files</button>
+      <button class="btn btn-primary" id="processBtn" disabled>Process files</button>
       <span class="muted" id="processMsg" style="font-size:13px">Upload both files to continue.</span>
     </div>
     <div class="progress" id="processProgress"><div></div></div>
@@ -260,7 +303,7 @@ header{padding:38px 0 0}
         <div class="result-count" id="eligibleCount"></div>
         <div class="row">
           <button class="btn btn-neutral" id="resetBtn">Clear new assignments</button>
-          <button class="btn btn-primary" id="applyBtn">Apply Parameters &amp; Assign</button>
+          <button class="btn btn-primary" id="applyBtn">Apply parameters &amp; assign</button>
         </div>
       </div>
     </div>
@@ -271,7 +314,7 @@ header{padding:38px 0 0}
     <div class="sec-label">3 &middot; Review caseloads</div>
     <div class="stat-grid" id="stats"></div>
 
-    <div class="sec-label">Advisor Caseloads</div>
+    <div class="sec-label">Advisor caseloads</div>
     <div class="table-wrap">
       <table class="tbl">
         <thead><tr>
@@ -285,7 +328,7 @@ header{padding:38px 0 0}
       </table>
     </div>
 
-    <div class="sec-label">Unassigned Students</div>
+    <div class="sec-label">Unassigned students</div>
     <div class="table-wrap">
       <table class="tbl">
         <thead><tr>
@@ -607,7 +650,7 @@ function render(){
     html += `<tr class="grp"><td colspan="2">${esc(g)}</td><td class="num">${ge}</td><td class="num">${gn}</td><td class="num">${ge+gn}</td></tr>`;
     list.forEach(r => {
       const scope = r.dept.toUpperCase() === g ? `<span class="badge info">Department</span> ${esc(r.dept)}` : `<span class="badge muted">Sub</span> ${esc(r.dept)}`;
-      const flag = r.inFile ? '' : ' <span class="badge warn" title="Appears in Student File but not in Peer Advisor File">Not in peer file</span>';
+      const flag = r.inFile ? '' : ' <span class="badge warn" title="Appears in the student file but not in the peer advisor file">Not in peer file</span>';
       html += `<tr><td class="name">${esc(r.name)}${flag}</td><td>${scope}</td><td class="num">${r.existing}</td><td class="num">${r.new}</td><td class="num total">${r.total}</td></tr>`;
     });
   });
